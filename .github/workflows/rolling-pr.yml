@@ -1,0 +1,52 @@
+name: Rolling Production PR
+
+on:
+  push:
+    branches:
+      - staging
+
+jobs:
+  manage-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          # fetch-depth: 0 is required to grab all history so git log can compare branches
+          fetch-depth: 0 
+          token: ${{ secrets.DEPLOY_PAT }}
+
+      - name: Create or Update PR
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_PAT }}
+        run: |
+          # Ensure we have the latest production branch to compare against
+          git fetch origin production
+          
+          CURRENT_DATE=$(date +'%Y-%m-%d')
+          PR_TITLE="🚀 Production Release (Rolling) | $CURRENT_DATE"
+          
+          # Generate the changelog using git log
+          # Format: * short_hash Commit message (@author_name <author_email>)
+          git log origin/production..origin/staging --pretty=format:"* %h %s (@%an <%ae>)" > changelog.txt
+          
+          # Construct the full PR body using a temporary file to handle multi-line strings safely
+          echo "Automated rolling release PR. Merging this will deploy staging to production." > pr_body.txt
+          echo "" >> pr_body.txt
+          echo "### 📝 Pending Changes" >> pr_body.txt
+          cat changelog.txt >> pr_body.txt
+          
+          # Check if an open PR from staging to production already exists
+          PR_EXISTS=$(gh pr list --base production --head staging --state open --json number -q '.[0].number')
+          
+          if [ -z "$PR_EXISTS" ]; then
+            echo "No open PR found. Creating a new Rolling PR..."
+            gh pr create \
+              --base production \
+              --head staging \
+              --title "$PR_TITLE" \
+              --body-file pr_body.txt
+          else
+            echo "Rolling PR already exists (#$PR_EXISTS). Updating title and changelog..."
+            gh pr edit $PR_EXISTS --title "$PR_TITLE" --body-file pr_body.txt
+          fi

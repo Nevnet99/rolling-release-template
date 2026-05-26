@@ -1,0 +1,39 @@
+name: 🛠️ Bootstrap Environments
+
+on:
+  workflow_dispatch:
+
+jobs:
+  init-branches:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.DEPLOY_PAT }}
+      - name: Initialize Staging and Production
+        run: |
+          # Configure Git
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # 1. Check and create Staging
+          if ! git ls-remote --exit-code --heads origin staging; then
+            echo "🌱 Staging branch does not exist. Creating from main..."
+            git checkout -b staging
+            git push origin staging
+          else
+            echo "⚡ Staging branch already exists."
+          fi
+
+          # 2. Reset to main before branching again
+          git checkout main
+
+          # 3. Check and create Production
+          if ! git ls-remote --exit-code --heads origin production; then
+            echo "🚀 Production branch does not exist. Creating from main..."
+            git checkout -b production
+            git push origin production
+          else
+            echo "⚡ Production branch already exists."
+          fi

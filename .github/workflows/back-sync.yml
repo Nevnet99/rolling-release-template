@@ -1,0 +1,33 @@
+name: Back-Sync Hotfixes
+
+on:
+  push:
+    branches:
+      - production
+
+jobs:
+  cascade:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.DEPLOY_PAT }}
+
+      - name: Sync Production -> Staging -> Main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          
+          # Step 1: Sync Production to Staging
+          git checkout staging
+          git pull origin staging
+          git merge origin/production --no-edit
+          git push origin staging
+          
+          # Step 2: Sync Staging to Main
+          git checkout main
+          git pull origin main
+          git merge staging --no-edit
+          git push origin main
