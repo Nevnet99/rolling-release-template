@@ -1,0 +1,44 @@
+name: PAT Expiration Monitor
+
+on:
+  schedule:
+    # Runs at 08:00 every Monday
+    - cron: '0 8 * * 1'
+  workflow_dispatch: # Allows you to trigger it manually to test the issue creation
+
+env:
+  # Set this to exactly 1 year from generation
+  EXPIRATION_DATE: "2027-05-26" 
+
+jobs:
+  check-expiry:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Calculate Days Remaining
+        id: calc_days
+        run: |
+          # Convert dates to epoch time to calculate the difference
+          EXPIRY_EPOCH=$(date -d "${{ env.EXPIRATION_DATE }}" +%s)
+          TODAY_EPOCH=$(date +%s)
+          DAYS_LEFT=$(( (EXPIRY_EPOCH - TODAY_EPOCH) / 86400 ))
+
+          echo "Days remaining: $DAYS_LEFT"
+          
+          # Export to step outputs for the next step to read
+          echo "days_left=$DAYS_LEFT" >> $GITHUB_OUTPUT
+
+      - name: Trigger Alert (GitHub Issue)
+        # Only run if there are 30 days or fewer remaining, and it hasn't already expired
+        if: ${{ steps.calc_days.outputs.days_left <= 30 && steps.calc_days.outputs.days_left > 0 }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create \
+            --repo ${{ github.repository }} \
+            --title "🚨 Action Required: Deployment PAT expiring in ${{ steps.calc_days.outputs.days_left }} days" \
+            --body "The Fine-Grained Personal Access Token used for the deployment sync automation will expire on **${{ env.EXPIRATION_DATE }}**. 
+            
+            **To resolve:**
+            1. Generate a new token in GitHub Developer Settings.
+            2. Update the \`PAT_RELEASE_TOKEN\` secret in this repository.
+            3. Update the \`EXPIRATION_DATE\` in the \`.github/workflows/pat-expiry-alert.yml\` file."
